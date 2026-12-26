@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="app-ver" content="0.1.0">
+  <title>舉對攔網訓練 v0.1</title>
+  <link rel="icon" href="data:,">
+  <!-- 防手機快取混版機制（借鑑 Enyu913/3Dvolleyball）：
+       所有內部 ES 模組經由 importmap 綁定內容雜湊 ?v=，由 scripts/stamp.ps1 自動更新，避免新舊 JS 混載 -->
+  <script type="importmap" id="appImportMap">
+  {
+    "imports": {
+      "./src/config.js": "./src/config.js?v=7536296d",
+      "./src/sim.js": "./src/sim.js?v=999a4fa8",
+      "./src/input.js": "./src/input.js?v=bd76a22b",
+      "./src/scene.js": "./src/scene.js?v=26f97dfa",
+      "./src/ui.js": "./src/ui.js?v=dac52850",
+      "./src/main.js": "./src/main.js?v=b71c5ffe"
+    }
+  }
+  </script>
+  <!-- pre:auto -->
+  <link rel="modulepreload" href="./src/config.js?v=7536296d">
+  <link rel="modulepreload" href="./src/sim.js?v=999a4fa8">
+  <link rel="modulepreload" href="./src/input.js?v=bd76a22b">
+  <link rel="modulepreload" href="./src/scene.js?v=26f97dfa">
+  <link rel="modulepreload" href="./src/ui.js?v=dac52850">
+  <link rel="modulepreload" href="./src/main.js?v=b71c5ffe">
+  <!-- /pre:auto -->
+  <link rel="stylesheet" id="appCss" href="./styles.css?v=5c3b3800">
+</head>
+<body>
+  <div id="app">
+    <canvas id="renderCanvas" aria-label="舉對攔網訓練 3D 畫面"></canvas>
+
+    <!-- 多點觸控分區：左 40% 浮動搖桿、右 60% 滑動轉頭（左右各內縮 24px 避開 Android 返回手勢） -->
+    <div id="touchLayer">
+      <div id="joyZone" aria-label="移動搖桿區"></div>
+      <div id="lookZone" aria-label="轉頭視角區"></div>
+    </div>
+
+    <!-- 浮動搖桿指示器（觸碰才顯示，中央淨空） -->
+    <div id="joyBase" aria-hidden="true">
+      <div id="joyKnob"></div>
+    </div>
+
+    <!-- 頂部極簡 HUD：左上球數與可收合除錯鈕、右上全螢幕與暫停鈕 -->
+    <header id="hud">
+      <div class="hud-group">
+        <div class="pill pill-count" aria-live="polite">
+          <span>球數</span>
+          <strong id="ballCount">0</strong>
+        </div>
+        <button id="btnDebugToggle" type="button" class="pill hud-btn secondary">除錯</button>
+      </div>
+      <div class="hud-group">
+        <button id="btnFullscreen" type="button" class="pill hud-btn secondary">全螢幕</button>
+        <button id="btnPause" type="button" class="pill hud-btn primary">暫停</button>
+      </div>
+    </header>
+
+    <!-- 可開關隱藏之極簡除錯列（預設收合） -->
+    <aside id="debugBar" class="hidden" aria-label="開發除錯資訊">
+      <div class="dbg-item">
+        <span>座標</span>
+        <strong id="dbgPos">(2.60, -1.15) m</strong>
+      </div>
+      <div class="dbg-item">
+        <span>橫移</span>
+        <strong id="dbgVx">0.00 m/s</strong>
+      </div>
+      <div class="dbg-item">
+        <span>水平 FOV</span>
+        <button id="btnFovDec" type="button" class="dbg-mini-btn" aria-label="縮小視野">-</button>
+        <strong id="dbgFov">85°</strong>
+        <button id="btnFovInc" type="button" class="dbg-mini-btn" aria-label="加大視野">+</button>
+      </div>
+      <div class="dbg-item">
+        <span>橫移 3m</span>
+        <strong id="dbg3m">待橫移 3m</strong>
+        <button id="btnStrafeReset" type="button" class="dbg-mini-btn">重測</button>
+      </div>
+    </aside>
+
+    <!-- 暫停與設定面板 -->
+    <section id="pauseOverlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h1 id="pauseTitle">舉對攔網訓練 v0.1</h1>
+          <p id="pauseReason" class="modal-sub">已暫停</p>
+        </div>
+
+        <div class="settings-grid">
+          <div class="setting-box">
+            <div class="setting-top">
+              <label for="inFov">水平視野（FOV）</label>
+              <span id="valFov" class="setting-val">85°</span>
+            </div>
+            <input id="inFov" type="range" min="65" max="105" step="1" value="85">
+          </div>
+
+          <div class="setting-box">
+            <div class="setting-top">
+              <label for="inSens">轉頭靈敏度</label>
+              <span id="valSens" class="setting-val">1.00x</span>
+            </div>
+            <input id="inSens" type="range" min="0.4" max="2.0" step="0.05" value="1.00">
+          </div>
+
+          <div class="setting-box">
+            <div class="setting-top">
+              <label for="inHeight">身高（自動換算眼高）</label>
+              <span id="valHeight" class="setting-val">180 cm</span>
+            </div>
+            <input id="inHeight" type="range" min="155" max="210" step="1" value="180">
+          </div>
+
+          <div class="setting-box">
+            <div class="setting-top">
+              <label for="inReach">攔網摸高（預留 v0.3）</label>
+              <span id="valReach" class="setting-val">305 cm</span>
+            </div>
+            <input id="inReach" type="range" min="240" max="365" step="1" value="305">
+          </div>
+
+          <div class="setting-box">
+            <div class="setting-top">
+              <label for="inNet">球網高度</label>
+              <span id="valNet" class="setting-val">2.43 m</span>
+            </div>
+            <input id="inNet" type="range" min="2.15" max="2.50" step="0.01" value="2.43">
+            <div class="inline-chips">
+              <button type="button" class="chip-btn" data-net="2.43">男網 2.43m</button>
+              <button type="button" class="chip-btn" data-net="2.24">女網 2.24m</button>
+            </div>
+          </div>
+
+          <div class="setting-box">
+            <div class="setting-top">
+              <label>橫移速度</label>
+            </div>
+            <div class="seg-group" role="group" aria-label="橫移速度檔位">
+              <button type="button" class="seg-btn" data-speed="slow">慢</button>
+              <button type="button" class="seg-btn active" data-speed="normal">一般</button>
+              <button type="button" class="seg-btn" data-speed="fast">快</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button id="btnResume" type="button" class="btn btn-primary">繼續訓練</button>
+          <button id="btnResetPos" type="button" class="btn btn-secondary">回 2 號位</button>
+          <button id="btnResetDefaults" type="button" class="btn btn-secondary">重設預設</button>
+        </div>
+
+        <p class="controls-note">
+          手機橫向：左 40% 區浮動搖桿（固定球場方向，不受轉頭影響）、右 60% 區滑動轉頭。桌面測試：WASD／方向鍵移動、右區滑鼠拖曳或 Q／E 轉頭、Esc／P 暫停。
+        </p>
+      </div>
+    </section>
+
+    <!-- 直向自動暫停提示 -->
+    <section id="portraitOverlay" class="overlay hidden" role="alert">
+      <div class="portrait-card">
+        <div class="portrait-icon" aria-hidden="true"></div>
+        <h2>請轉為橫向握持</h2>
+        <p>已自動暫停並清空觸控與移動狀態。旋轉回橫向即可繼續訓練。</p>
+      </div>
+    </section>
+
+    <div id="errBox" class="hidden" role="alert"></div>
+  </div>
+
+  <!-- Babylon.js 載入器（主 CDN → 備用 CDN → 本機）與模組化啟動 -->
+  <script>
+    (function () {
+      var errBox = document.getElementById('errBox');
+      function showErr(msg) {
+        if (!errBox) return;
+        errBox.classList.remove('hidden');
+        errBox.textContent += (errBox.textContent ? '\n' : '') + msg;
+      }
+      window.addEventListener('error', function (e) {
+        showErr('Error: ' + e.message + (e.filename ? ' @ ' + e.filename.split('/').pop() + ':' + e.lineno : ''));
+      });
+      window.addEventListener('unhandledrejection', function (e) {
+        showErr('Promise: ' + (e.reason && e.reason.message ? e.reason.message : String(e.reason)));
+      });
+
+      var babylonSrcs = [
+        'https://cdn.jsdelivr.net/npm/babylonjs@7.36.0/babylon.js',
+        'https://unpkg.com/babylonjs@7.36.0/babylon.js',
+        './vendor/babylon.js'
+      ];
+      var idx = 0;
+
+      function bootApp() {
+        var mod = document.createElement('script');
+        mod.type = 'module';
+        var verMeta = document.querySelector('meta[name="app-ver"]');
+        var mapEl = document.getElementById('appImportMap');
+        var mainUrl = './src/main.js?v=' + (verMeta ? verMeta.content : '0.1.0');
+        try {
+          var parsed = mapEl ? JSON.parse(mapEl.textContent) : null;
+          if (parsed && parsed.imports && parsed.imports['./src/main.js']) {
+            mainUrl = parsed.imports['./src/main.js'];
+          }
+        } catch (e) { /* 忽略 */ }
+        mod.src = mainUrl;
+        mod.onerror = function () {
+          showErr('無法載入主程式模組（請確認透過本機 HTTP 伺服器開啟，而非 file://）。');
+        };
+        document.body.appendChild(mod);
+      }
+
+      function loadNextBabylon() {
+        if (window.BABYLON) {
+          bootApp();
+          return;
+        }
+        if (idx >= babylonSrcs.length) {
+          showErr('Babylon.js 載入失敗（請檢查網路連線，或將 babylon.js 放至 ./vendor/babylon.js）。');
+          return;
+        }
+        var s = document.createElement('script');
+        s.src = babylonSrcs[idx++];
+        s.onload = function () {
+          if (window.BABYLON) bootApp();
+          else loadNextBabylon();
+        };
+        s.onerror = loadNextBabylon;
+        document.head.appendChild(s);
+      }
+
+      loadNextBabylon();
+    })();
+  </script>
+</body>
+</html>

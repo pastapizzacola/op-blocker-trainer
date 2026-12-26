@@ -1,0 +1,43 @@
+# 系統隱藏檔
+.DS_Store
+Thumbs.db
+desktop.ini
+$RECYCLE.BIN/
+
+# 編輯器與 IDE 設定
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+*.code-workspace
+
+# 本機暫存與記錄
+*.log
+*.tmp
+*.bak
+tmp/
+temp/
+scratch/
+srv_*.txt
+
+# 測試與瀏覽器產出
+test-results/
+playwright-report/
+screenshots/
+edge_prof/
+*.png.tmp
+
+# 套件與建置產出（v0.1 無建置步驟，預防未來使用）
+node_modules/
+dist/
+
+# 本機大型備援檔（Babylon.js 一律走 HTTPS CDN）
+vendor/
+
+# 機密與個人筆記（永遠不要上傳）
+.env
+.env.*
+*.pem
+*.key
+.obsidian/

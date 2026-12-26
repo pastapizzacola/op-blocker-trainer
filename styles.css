@@ -1,0 +1,534 @@
+/* 《舉對攔網訓練》v0.1 — 繁體中文白色極簡介面（淺灰底元件、藍色操作重點） */
+
+:root {
+  --bg: #ffffff;
+  --surface: #f4f6f9;
+  --surface-strong: #e8edf3;
+  --border: #d7dfe9;
+  --text: #0f172a;
+  --text-muted: #475569;
+  --blue: #2563eb;
+  --blue-hover: #1d4ed8;
+  --blue-soft: rgba(37, 99, 235, 0.12);
+
+  /* Pixel 9a 防系統邊緣返回手勢衝突：左右保留 24px 安全內縮（並疊加瀏海/圓角 safe-area） */
+  --edge-safe-l: max(24px, env(safe-area-inset-left, 0px));
+  --edge-safe-r: max(24px, env(safe-area-inset-right, 0px));
+  --edge-safe-t: max(12px, env(safe-area-inset-top, 0px));
+  --edge-safe-b: max(12px, env(safe-area-inset-bottom, 0px));
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: #edf1f6;
+  color: var(--text);
+  font-family: -apple-system, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+}
+
+#app {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+#renderCanvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  display: block;
+  touch-action: none;
+  outline: none;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* ---------- 分區多點觸控層（內縮 24px 避開 Android 邊緣返回手勢） ---------- */
+#touchLayer {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: var(--edge-safe-l);
+  right: var(--edge-safe-r);
+  z-index: 10;
+  display: flex;
+  pointer-events: none;
+}
+
+#joyZone {
+  flex: 0 0 40%;
+  height: 100%;
+  touch-action: none;
+  pointer-events: auto;
+}
+
+#lookZone {
+  flex: 1 1 60%;
+  height: 100%;
+  touch-action: none;
+  pointer-events: auto;
+}
+
+/* 浮動搖桿視覺（觸碰生成、放開隱藏，畫面中央始終保持淨空） */
+#joyBase {
+  position: fixed;
+  z-index: 15;
+  width: 120px;
+  height: 120px;
+  margin: -60px 0 0 -60px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.52);
+  border: 2px solid rgba(37, 99, 235, 0.45);
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.12);
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.92);
+  transition: opacity 0.08s ease, transform 0.08s ease;
+}
+
+#joyBase.active {
+  opacity: 1;
+  transform: scale(1);
+}
+
+#joyKnob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 48px;
+  height: 48px;
+  margin: -24px 0 0 -24px;
+  border-radius: 50%;
+  background: var(--blue);
+  border: 3px solid #ffffff;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.35);
+  will-change: transform;
+}
+
+/* ---------- 頂部極簡 HUD（左上球數、右上全螢幕與暫停、中央完全淨空） ---------- */
+#hud {
+  position: fixed;
+  z-index: 20;
+  top: var(--edge-safe-t);
+  left: var(--edge-safe-l);
+  right: var(--edge-safe-r);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.hud-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.pill {
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+  backdrop-filter: blur(6px);
+}
+
+.pill-count {
+  cursor: default;
+  font-variant-numeric: tabular-nums;
+}
+
+.pill-count strong {
+  color: var(--blue);
+  font-size: 16px;
+}
+
+.hud-btn {
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  transition: background-color 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
+}
+
+.hud-btn:active {
+  transform: scale(0.96);
+}
+
+.hud-btn.secondary {
+  background: rgba(244, 246, 249, 0.94);
+  color: var(--text);
+}
+
+.hud-btn.secondary.active {
+  background: #eff6ff;
+  border-color: var(--blue);
+  color: var(--blue-hover);
+}
+
+.hud-btn.primary {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #ffffff;
+}
+
+.hud-btn.primary:hover {
+  background: var(--blue-hover);
+}
+
+/* ---------- 可開關隱藏之極簡除錯列（預設收合，靠左上不干擾視線中央） ---------- */
+#debugBar {
+  position: fixed;
+  z-index: 20;
+  top: calc(var(--edge-safe-t) + 46px);
+  left: var(--edge-safe-l);
+  max-width: calc(100vw - var(--edge-safe-l) - var(--edge-safe-r));
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.09);
+  backdrop-filter: blur(6px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: auto;
+}
+
+.dbg-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.dbg-item span {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.dbg-item strong {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.dbg-mini-btn {
+  height: 24px;
+  min-width: 24px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.dbg-mini-btn:active {
+  background: var(--surface-strong);
+}
+
+/* ---------- 暫停／設定覆蓋層（白色極簡卡片） ---------- */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(15, 23, 42, 0.36);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--edge-safe-t) var(--edge-safe-r) var(--edge-safe-b) var(--edge-safe-l);
+}
+
+.modal-card {
+  width: min(560px, 100%);
+  max-height: calc(100dvh - var(--edge-safe-t) - var(--edge-safe-b));
+  overflow-y: auto;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 18px 20px;
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.18);
+  touch-action: pan-y;
+}
+
+.modal-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--surface-strong);
+}
+
+.modal-header h1 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.modal-sub {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.settings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 600px) {
+  .settings-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.setting-box {
+  background: var(--surface);
+  border: 1px solid var(--surface-strong);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+.setting-box.full-row {
+  grid-column: 1 / -1;
+}
+
+.setting-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.setting-top label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.setting-val {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--blue);
+  font-variant-numeric: tabular-nums;
+}
+
+input[type="range"] {
+  width: 100%;
+  accent-color: var(--blue);
+  cursor: pointer;
+  margin: 2px 0;
+}
+
+.seg-group {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.seg-btn {
+  flex: 1;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: #ffffff;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.seg-btn.active {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #ffffff;
+}
+
+.inline-chips {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.chip-btn {
+  padding: 3px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: #ffffff;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chip-btn:active {
+  background: var(--surface-strong);
+}
+
+.modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.btn {
+  height: 42px;
+  padding: 0 18px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-primary {
+  flex: 1 1 160px;
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #ffffff;
+}
+
+.btn-primary:hover {
+  background: var(--blue-hover);
+}
+
+.btn-secondary {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.btn-secondary:hover {
+  background: var(--surface-strong);
+}
+
+.controls-note {
+  margin: 12px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+/* ---------- 直向鎖定提示覆蓋層 ---------- */
+#portraitOverlay {
+  z-index: 60;
+  background: rgba(255, 255, 255, 0.96);
+}
+
+.portrait-card {
+  width: min(340px, 100%);
+  text-align: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 24px 20px;
+}
+
+.portrait-icon {
+  width: 52px;
+  height: 36px;
+  margin: 0 auto 14px;
+  border-radius: 8px;
+  border: 3px solid var(--blue);
+  position: relative;
+}
+
+.portrait-icon::after {
+  content: "";
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  width: 4px;
+  height: 10px;
+  margin-top: -5px;
+  border-radius: 2px;
+  background: var(--blue);
+}
+
+.portrait-card h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+  color: var(--text);
+}
+
+.portrait-card p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+/* ---------- 載入錯誤提示 ---------- */
+#errBox {
+  position: fixed;
+  z-index: 90;
+  left: 16px;
+  right: 16px;
+  bottom: 16px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+  font-size: 13px;
+  font-family: ui-monospace, Consolas, monospace;
+  white-space: pre-wrap;
+}
+
+/* 矮螢幕橫向手機微調（Pixel 9a 橫向高度約 390–412px） */
+@media (max-height: 440px) {
+  .pill {
+    height: 34px;
+    padding: 0 12px;
+    font-size: 13px;
+  }
+  #debugBar {
+    top: calc(var(--edge-safe-t) + 40px);
+    padding: 6px 10px;
+    gap: 6px 10px;
+  }
+  .modal-card {
+    padding: 14px 16px;
+  }
+}
